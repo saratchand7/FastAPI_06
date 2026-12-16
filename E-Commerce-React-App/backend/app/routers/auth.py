@@ -4,9 +4,27 @@ from mysql.connector import Error,IntegrityError,errorcode
 from pydantic import BaseModel,Field,ConfigDict,EmailStr,StringConstraints
 from pwdlib import PasswordHash #pip install pwdlib
 from database import Database
+import hmac
+import secrets
+import os
+import logging
+import smtplib
+import ssl
+from contextlib import contextmanager
+from datetime import datetime,timedelta,timezone
+from email.message import EmailMessage
 
 router = APIRouter(prefix='/auth',tags=["Auth"])
-hasher = PasswordHash.recommended()
+Password_hasher = PasswordHash.recommended()
+logger = logging.getLogger("uvicorn.error")
+#now otp validations
+OTP_LIFETIME = timedelta(minutes=5)
+OTP_RESEND_DELAY = timedelta(seconds =60)
+OTP_MAX_ATTEMPTS = 5
+SEND_OTP_MESSAGE = {
+    "message": ""
+}
+
 class RegisterInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
     name: Annotated['str',StringConstraints(strip_whitespace=True,min_length=2,max_length=50)]
@@ -19,10 +37,88 @@ class RegisterUser(BaseModel):
     email:EmailStr
     is_verified:bool
 
+class SendOTPInput(BaseModel):
+    email: EmailStr
+class VerifyOTPInput(BaseModel):
+    email:EmailStr
+    otp : str = Field(pattern=r"^[0-9]{6}$")
+class UserOutput(BaseModel):
+    id:int
+    name:str
+    email: EmailStr
+    is_verified: bool
+
+class LoginInput(BaseModel):
+    email:EmailStr
+    password = str = Field(min_length=1,max_length=100)
+
+#Database and OTP heleper
+
+@contextmanager
+def transaction(db):
+    db.start_transaction()
+    try:
+        with db.cursor(dictionary = True) as cursor:
+            yield cursor
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+def utc_now():
+    #the otp columns store UTC in MYSQL Datatime fields
+    return datetime.now(timezone.utc).replace(tzinfo=None,
+                                              microsecond=0)
+
+#we will define otpfunction
+def hash_otp(user_id:int,otp:str) ->str:
+    secret = os.getenv("OTP_SECRET","").strip()
+    if not secret:
+        logger.error("OTP_SECRET is missing")
+        raise HTTPException(
+            status_code=503,
+            detail="Email Verification is not available"
+        )
+    return hmac.digest(
+        secret.encode("utf-8"),
+        f"{user_id}:{otp}".encode("utf-8"),
+        "sha256",
+    ).hex()
+#Define Send OTP function
+def send_otp_email(email:str,otp:str):
+    host = os.getenv("SMTP_HOST","").strip()
+    port = os.getenv("SMTP_PORT","").strip()
+    username = os.getenv("SMTP_EMAIL","").strip()
+    password = "".join(os.getenv("SMTP_APP_PASSWORD","").split())
+    settings = {
+        "SMTP_HOST":host,
+        "SMTP_PORT":port,
+        "SMTP_EMAIL":username,
+        "SMTP_APP_PASSWORD":password
+    }
+    #below list comprehension will validate the settings
+    missing = [name for name, value in settings.items() if not value]
+    print(missing)
+    if missing:
+        raise ValueError(f'Missing SMTP Settings:\{','.join(missing)}')
+    message = EmailMessage()
+    message["From"] = username
+    message["To"] = email
+    message["Subject"] = "ShopEase Email Verification"
+    #set the body of the mail
+    message.set_content(
+        f'Your ShopEase verification code is {otp}.\n\n'
+        "This OTP is secure and make sure to login early"
+        "Expires in 5minutes."
+    )
+    with smtplib.SMTP(host,int(port),timeout=15) as smtp:
+        smtp.starttls(context=ssl.create_default_context())
+        smtp.login(username,password)
+        smtp.send_message(message)
+
 @router.post('/register',response_model=RegisterUser,status_code=201)
 def register(user:RegisterInput,db:Database):
     email=user.email.lower()
-    hashed_password = hasher.hash(user.password)
+    hashed_password = Password_hasher.hash(user.password)
     try:
         with db.cursor() as cursor:
             cursor.execute("""Insert into users(name,email,password_hash) values(%s,%s,%s)""",(user.name,email,hashed_password),)

@@ -9,4 +9,12 @@ create table if not exists users(
     is_verified boolean not null default false,
     created_at timestamp not null default current_timestamp
 );
+
+ALTER TABLE users
+		ADD column opt_hash varchar(255) NULL,
+        add column otp_expires_at DATETIME NULL,
+        ADD column otp_sent_at DATETIME NULL,
+        ADD column otp_attempts INT UNSIGNED NOT NULL DEFAULT 0;
+
 select * from users;
+
