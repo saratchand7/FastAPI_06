@@ -21,7 +21,7 @@ logger = logging.getLogger("uvicorn.error")
 OTP_LIFETIME = timedelta(minutes=5)
 OTP_RESEND_DELAY = timedelta(seconds =60)
 OTP_MAX_ATTEMPTS = 5
-SEND_OTP_MESSAGE = {
+SEND_OTP_RESPONSE = {
     "message": ""
 }
 
@@ -141,3 +141,41 @@ def register(user:RegisterInput,db:Database):
     return result
 #Validateinput --> hashpassword --> insertinto MYSQL --> commit
 #--> return the public user fields --> react can recive
+
+#send OTP
+@router.post('send-otp')
+def send_otp(payload:SendOTPInput,db:Database):
+    email = str(payload.email).lower()
+    with transaction(db) as cursor:
+        cursor.execute(
+            """"SELECT id,is_verified,otp_sent_at
+            FROm users where email =%s FOR UPDATE""",
+            (email,),
+        )
+        user = cursor.fetchone()
+        if user is None or user["is_verified"]:
+            return SEND_OTP_RESPONSE
+        now = utc_now()
+        sent_at=user["otp_sent_at"]
+        if sent_at is not None and now < sent_at + OTP_RESEND_DELAY:
+            return SEND_OTP_RESPONSE
+        otp = f"{secrets.randbelow(1_000_000):06d}"
+        cursor.execute(
+            """UPDATE USERS
+            SET otp_hash=%s,
+            otp_sent_at=%s,
+            otp_expires_at=%s,
+            otp_attempts=0 where id=%s""",
+            (hash_otp(user["id"],otp),now,
+             now+OTP_LIFETIME,user["id"]),
+        )
+        try:
+            send_otp_email(email,otp)
+        except(OSError,ValueError)as error:
+            logger.exception("OTP Mail delivery failed \
+            for user ID %s",user["id"])
+            raise HTTPException(
+                status_code=502,
+                detail="Could not send Verification mail"
+            )from error
+    return SEND_OTP_RESPONSE
