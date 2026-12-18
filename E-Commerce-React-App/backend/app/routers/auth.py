@@ -22,7 +22,7 @@ OTP_LIFETIME = timedelta(minutes=5)
 OTP_RESEND_DELAY = timedelta(seconds =60)
 OTP_MAX_ATTEMPTS = 5
 SEND_OTP_RESPONSE = {
-    "message": ""
+    "message": "OTP sent successfully"
 }
 
 class RegisterInput(BaseModel):
@@ -50,7 +50,7 @@ class UserOutput(BaseModel):
 
 class LoginInput(BaseModel):
     email:EmailStr
-    password = str = Field(min_length=1,max_length=100)
+    password : str = Field(min_length=1,max_length=100)
 
 #Database and OTP heleper
 
@@ -143,16 +143,16 @@ def register(user:RegisterInput,db:Database):
 #--> return the public user fields --> react can recive
 
 #send OTP
-@router.post('send-otp')
+@router.post("/send-otp")
 def send_otp(payload:SendOTPInput,db:Database):
     email = str(payload.email).lower()
     with transaction(db) as cursor:
         cursor.execute(
-            """"SELECT id,is_verified,otp_sent_at
-            FROm users where email =%s FOR UPDATE""",
+            """SELECT id,is_verified,otp_sent_at
+            FROM users where email =%s FOR UPDATE""",
             (email,),
         )
-        user = cursor.fetchone()
+        user= cursor.fetchone()
         if user is None or user["is_verified"]:
             return SEND_OTP_RESPONSE
         now = utc_now()
@@ -179,3 +179,47 @@ def send_otp(payload:SendOTPInput,db:Database):
                 detail="Could not send Verification mail"
             )from error
     return SEND_OTP_RESPONSE
+@router.post("/verify-otp")
+def verify_otp(payload:VerifyOTPInput,db:Database):
+    email = str(payload.email).lower()
+    with transaction(db) as cursor:
+        cursor.execute(
+            """SELECT id, is_verified, otp_hash, otp_attempts,
+            otp_expires_at
+            From users where email = %s FOR UPDATE""",(email,),
+        )
+        user = cursor.fetchone()
+        if user is None or user["is_verified"] or not user["otp_hash"]:
+            raise HTTPException(status_code=400,
+                                detail = "Invalid or expired Verification")
+        print(user)
+        expires_at = user["otp_expires_at"]
+        if expires_at is None or utc_now() >= expires_at:
+            raise HTTPException(status_code=400,
+                                detail = "Code Expired, request a new one")
+        if user["otp_attempts"] >= OTP_MAX_ATTEMPTS:
+            raise HTTPException (status_code = 429,
+                                 detail = "Too Many attempts.")
+
+        matches = hmac.compare_digest(
+            user['otp_hash'],
+            hash_otp(user["id"],payload.otp)
+        )
+        if matches:
+            cursor.execute(
+                """UPDATE USERS
+                SET IS_VERIFIED = 1, otp_hash = null,
+                otp_expires_at = null, otp_attempts = 0
+                where id = %s""",(user["id"],),
+            )
+        else:
+            cursor.execute(
+                """UPDATE USERS SET
+                otp_attempts = otp_attempts+1
+                where id = %s""",(user["id"],),
+            )
+    if not matches:
+        raise HTTPException(status_code = 400,
+                            detail = "Incorrect Verification code")
+    return {"message":"Email verified Successfully",
+            "is_verified":True}
