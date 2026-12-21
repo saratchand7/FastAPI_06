@@ -3,22 +3,28 @@ from database import Database
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi import HTTPException
+
 #this cors --> Cross-Origin resource sharing
 #to tell the resources to be shared
 from routers import auth
 from fastapi.middleware.cors import CORSMiddleware
+
 app = FastAPI(title="ShopEase API")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ],
-    allow_methods=["GET","POST"],
-    allow_headers=["Content-Type"],
+    allow_methods=["GET","POST","PUT","PATCH","DELETE"],
+    allow_headers=["Content-Type","Authorization"],
 )
+
 app.include_router(auth.router
                    )
+
 @app.get("/health/db")
 def database_health(db:Database):
     with db.cursor() as cursor:
@@ -26,6 +32,7 @@ def database_health(db:Database):
         (database_name,)=cursor.fetchone()
     return {"database":database_name,
             "status":"DB Connected"}
+
 @app.exception_handler(RequestValidationError)
 async def validation_error(request:Request,
                            exec:RequestValidationError):
@@ -36,7 +43,7 @@ async def validation_error(request:Request,
              "type":error["type"]}
              for error in exec.errors()
         ]
-        return JSONResponse(status_code=402,
+        return JSONResponse(status_code=422,
                             content={"detail":detail})
     return await request_validation_exception_handler(request,exec)
 
@@ -45,6 +52,7 @@ def test_db(db:Database):
     cursor = db.cursor()
     cursor.execute("SELECT 1")
     result = cursor.fetchone()
+    cursor.close()
     return {"status":"Connected to MYSQL",
             "result":result}
 
@@ -56,6 +64,20 @@ def get_products(db:Database):
             rating from catalog_products order by id"""
         )
         return cursor.fetchall()
+
+@app.get('/products/{product_id}')
+def get_product(product_id:int,db:Database):
+    with db.cursor(dictionary=True) as cursor:
+        cursor.execute(
+            """SELECT id,name,brand,price,image,category,budget,
+            rating from catalog_products where id = %s""",
+            (product_id,),
+        )
+        product = cursor.fetchone()
+    if product is None:
+        raise HTTPException(status_code=404,
+                            detail="Product not found")
+    return product
 
 if __name__ == "__main__":
     import uvicorn
