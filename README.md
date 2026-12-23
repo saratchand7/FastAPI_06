@@ -1,6 +1,6 @@
 # 🚀 Full Stack Development with FastAPI
 
-Welcome to my FastAPI learning repository.
+Welcome to my FastAPI learning repository..
 
 This repository documents my practical learning journey in Python
 Full Stack Development at Codegnan IT Solutions, Visakhapatnam.
