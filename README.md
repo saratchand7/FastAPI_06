@@ -16,12 +16,14 @@ Build real-world applications.**
 
 ## 📚 FastAPI Learning Journey
 
-| Day | Topics Covered |
-|-----|----------------|
-| [Day 1](./day1) | Introduction to FastAPI, Synchronous and Asynchronous Programming |
-| [Day 2](./day2) | Pydantic Models, Data Validation, CRUD Operations |
-| [Day 4](./day4) | Product Search, Filtering, Sorting and Pagination |
-| [Day 5](./day5) | HTTP Methods, PATCH and DELETE Operations |
+| Topic | Concepts Covered |
+|-------|------------------|
+| FastAPI Fundamentals | Introduction to FastAPI, Synchronous and Asynchronous Programming |
+| Data Validation | Pydantic Models, Request and Response Models |
+| CRUD Operations | Create, Read, Update and Delete Operations |
+| Advanced API Operations | Product Search, Filtering, Sorting and Pagination |
+| HTTP Methods | GET, POST, PUT, PATCH and DELETE |
+| API Development | Routing, Path Parameters, Query Parameters and Exception Handling |
 
 ## 🧠 Concepts Implemented
 
