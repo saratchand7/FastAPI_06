@@ -1,0 +1,272 @@
+Assignment 1 - FastAPI Product Catalog
+
+Name: Chintala Sarat Chand
+
+Note: These are predicted responses based on the classroom API (integer IDs starting at 1, name minimum length 2, price greater than 0 and stock greater than or equal to 0). I have not run the local server. Validation messages may vary by Pydantic version.
+
+Part A
+
+1. Check the empty catalog
+
+GET /products
+
+Predicted status: 200 OK
+
+Expected response: []
+
+GET /products/1
+
+Predicted status: 404 Not Found
+
+Expected response: {"detail":"Product not found"}
+
+Explanation: The first request returns the list, which is empty. The second request searches for a particular product that does not exist.
+
+2. Add two products
+
+POST /products
+
+Request: {"name":"Wireless Mouse","price":799,"stock":10}
+
+Predicted status: 201 Created
+
+Expected response: {"name":"Wireless Mouse","price":799.0,"stock":10,"id":1}
+
+POST /products
+
+Request: {"name":"USB Keyboard","price":1299,"stock":0}
+
+Predicted status: 201 Created
+
+Expected response: {"name":"USB Keyboard","price":1299.0,"stock":0,"id":2}
+
+The returned IDs are 1 and 2. Zero stock is accepted because the stock rule is ge=0. A product can be out of stock.
+
+3. Verify the saved products
+
+GET /products - Predicted status: 200
+
+Expected response:
+
+    [
+      {"name":"Wireless Mouse","price":799.0,"stock":10,"id":1},
+      {"name":"USB Keyboard","price":1299.0,"stock":0,"id":2}
+    ]
+
+GET /products/1 - Predicted status: 200
+
+Expected response: {"name":"Wireless Mouse","price":799.0,"stock":10,"id":1}
+
+The first response is a list containing two objects. The second response is a single object. The path parameter 1 selects the mouse.
+
+4. Update the Wireless Mouse
+
+PUT /products/1
+
+Request: {"name":"Wireless Mouse","price":749,"stock":8}
+
+Predicted status: 200 OK
+
+Expected response: {"name":"Wireless Mouse","price":749.0,"stock":8,"id":1}
+
+GET /products/1 - Predicted status: 200
+
+Expected response: {"name":"Wireless Mouse","price":749.0,"stock":8,"id":1}
+
+The price changed from 799 to 749 and stock changed from 10 to 8. The name and ID remain the same.
+
+5. Test three invalid POST requests
+
+Attempt 1: {"name":"Wireless Mouse","price":0,"stock":10}
+
+Predicted status: 422 Unprocessable Entity
+
+Expected detail[0].loc: [“body”,“price”]
+
+Rule: Price must be greater than 0 (gt=0).
+
+Attempt 2: {"name":"Wireless Mouse","price":799,"stock":-1}
+
+Predicted status: 422
+
+Expected detail[0].loc: [“body”,“stock”]
+
+Rule: Stock must be greater than or equal to 0 (ge=0).
+
+Attempt 3: {"name":"A","price":799,"stock":10}
+
+Predicted status: 422
+
+Expected detail[0].loc: [“body”,“name”]
+
+Rule: Name must contain at least 2 characters.
+
+GET /products - Predicted status: 200
+
+Expected response:
+
+    [
+      {"name":"Wireless Mouse","price":749.0,"stock":8,"id":1},
+      {"name":"USB Keyboard","price":1299.0,"stock":0,"id":2}
+    ]
+
+Total saved products: 2. Invalid requests do not add products.
+
+6. Send an incomplete PUT
+
+PUT /products/1
+
+Request: {"price":699}
+
+Predicted status: 422
+
+Missing fields: name and stock.
+
+Expected validation locations: [“body”,“name”] and [“body”,“stock”].
+
+GET /products/1 - Predicted status: 200
+
+Expected response: {"name":"Wireless Mouse","price":749.0,"stock":8,"id":1}
+
+The saved price is still 749. PUT requires all three product fields because it replaces the complete product data.
+
+7. Compare a missing product with an invalid ID
+
+GET /products/999 - Predicted status: 404
+
+Expected response: {"detail":"Product not found"}
+
+GET /products/abc - Predicted status: 422
+
+Expected error location: [“path”,“product_id”]. The ID must be an integer.
+
+FastAPI tries to look up product 999 because it is a valid integer. For abc, validation fails before the lookup.
+
+Part B
+
+8. Send an invalid replacement
+
+PUT /products/1
+
+Request: {"name":"Wireless Mouse","price":599,"stock":-2}
+
+Predicted status: 422
+
+Expected detail[0].loc: [“body”,“stock”]
+
+GET /products/1 - Predicted status: 200
+
+Expected response: {"name":"Wireless Mouse","price":749.0,"stock":8,"id":1}
+
+The price 599 was not saved because the entire request failed validation.
+
+9. Try to replace a product that does not exist
+
+PUT /products/999
+
+Request: {"name":"Desk Lamp","price":999,"stock":4}
+
+Predicted status: 404
+
+Expected response: {"detail":"Product not found"}
+
+GET /products/999 - Predicted status: 404
+
+Expected response: {"detail":"Product not found"}
+
+GET /products - Predicted status: 200
+
+Expected response:
+
+    [
+      {"name":"Wireless Mouse","price":749.0,"stock":8,"id":1},
+      {"name":"USB Keyboard","price":1299.0,"stock":0,"id":2}
+    ]
+
+PUT did not add a new product. There are still two products.
+
+10. Identify what Swagger sends
+
+GET /products: No input box is required for the basic list request. Expected success status: 200. Request URL: http://127.0.0.1:8002/products. Response: list of products.
+
+GET /products/{product_id}: Enter the ID in the path parameter box. Expected success status: 200. Example URL: http://127.0.0.1:8002/products/1. Response: one product object.
+
+POST /products: Enter name, price and stock in the JSON request body. Expected success status: 201. URL: http://127.0.0.1:8002/products. Response: newly created product with ID.
+
+PUT /products/{product_id}: Enter the ID in the path parameter box and all three product fields in the JSON body. Expected success status: 200. Example URL: http://127.0.0.1:8002/products/1. Response: updated product object.
+
+The ID goes in the URL and the product details go in the request body.
+
+11. Complete a product workflow independently
+
+Step 1: POST /products
+
+Request: {"name":"USB-C Cable","price":299,"stock":0}
+
+Predicted status: 201
+
+Expected response: {"name":"USB-C Cable","price":299.0,"stock":0,"id":3}
+
+New ID: 3
+
+Step 2: GET /products/3
+
+Predicted status: 200
+
+Expected response: {"name":"USB-C Cable","price":299.0,"stock":0,"id":3}
+
+Step 3: PUT /products/3
+
+Request: {"name":"USB-C Cable","price":299,"stock":5}
+
+Predicted status: 200
+
+Expected response: {"name":"USB-C Cable","price":299.0,"stock":5,"id":3}
+
+Step 4: GET /products/3
+
+Predicted status: 200
+
+Final product object: {"name":"USB-C Cable","price":299.0,"stock":5,"id":3}
+
+Step 5: GET /products
+
+Predicted status: 200
+
+Final expected catalog response:
+
+    [
+      {"name":"Wireless Mouse","price":749.0,"stock":8,"id":1},
+      {"name":"USB Keyboard","price":1299.0,"stock":0,"id":2},
+      {"name":"USB-C Cable","price":299.0,"stock":5,"id":3}
+    ]
+
+Total products: 3
+
+Status codes in order: 201, 200, 200, 200, 200.
+
+Final submission
+
+Final GET /products response: shown in Question 11, Step 5.
+
+One failed request: POST /products with price 0.
+
+Request: {"name":"Wireless Mouse","price":0,"stock":10}
+
+Predicted status: 422
+
+Example expected response (Pydantic v2):
+
+    {
+      "detail": [
+        {
+          "type": "greater_than",
+          "loc": ["body", "price"],
+          "msg": "Input should be greater than 0",
+          "input": 0,
+          "ctx": {"gt": 0}
+        }
+      ]
+    }
+
+Conclusion: If I get 422, I check the submitted data or path parameter format; if I get 404, I check whether the product ID exists.
