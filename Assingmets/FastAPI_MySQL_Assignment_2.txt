@@ -1,0 +1,238 @@
+ASSIGNMENT 2 - FASTAPI PRODUCT INVENTORY WITH MYSQL
+Name: Chintala Sarat Chand
+Batch: PFS-06
+
+Database: ecommerce_shop
+Table: products
+Swagger: http://127.0.0.1:8003/docs
+
+Start the server from the project root:
+python -m uvicorn day5.mysql_demo:app --reload --port 8003
+
+NOTE: These are expected results, not actual server test results.
+I use example IDs 1 (mouse), 2 (cable), and 3 (stand) below.
+Replace them with the actual IDs returned by POST before running any
+requests or SQL queries. Existing products must not be changed or deleted.
+Exact error messages, decimal JSON formatting and DELETE success status
+may depend on the classroom code. Prices are shown as JSON numbers here.
+
+Q1. Verify the database connection
+---------------------------------
+GET /products
+Expected status: 200 OK
+Example response if the table is empty: []
+If products already exist, the response contains those products.
+A successful response shows that FastAPI can connect to MySQL and read
+from the products table. I should leave existing records unchanged.
+
+Q2. Add three products
+----------------------
+POST /products
+Request: {"name":"Wireless Mouse","price":749,"stock":8}
+Expected status: 201 Created
+Example response: {"id":1,"name":"Wireless Mouse","price":749,"stock":8}
+
+POST /products
+Request: {"name":"USB-C Cable","price":299,"stock":15}
+Expected status: 201 Created
+Example response: {"id":2,"name":"USB-C Cable","price":299,"stock":15}
+
+POST /products
+Request: {"name":"Laptop Stand","price":899,"stock":4}
+Expected status: 201 Created
+Example response: {"id":3,"name":"Laptop Stand","price":899,"stock":4}
+
+MySQL generates an ID for each new product.
+Actual mouse ID: ______  Cable ID: ______  Stand ID: ______
+
+Q3. Verify the saved rows
+------------------------
+GET /products/2
+Expected status: 200 OK
+Expected response: {"id":2,"name":"USB-C Cable","price":299,"stock":15}
+
+SQL:
+USE ecommerce_shop;
+SELECT id, name, price, stock FROM products WHERE id = 2;
+
+Expected SQL result (example ID):
+id | name        | price  | stock
+2  | USB-C Cable | 299.00 | 15
+
+Both results contain the same ID, name, price and stock. MySQL may show
+price with two decimal places, but the numeric value is the same.
+
+Q4. Replace the mouse details using PUT
+--------------------------------------
+PUT /products/1
+Request: {"name":"Wireless Mouse Pro","price":699,"stock":12}
+Expected status: 200 OK
+Expected response: {"id":1,"name":"Wireless Mouse Pro","price":699,"stock":12}
+
+Repeat the same PUT with the same body.
+Expected status: 200 OK
+Expected response: {"id":1,"name":"Wireless Mouse Pro","price":699,"stock":12}
+
+PUT replaces all three product fields. The ID stays the same.
+Repeating the same PUT does not create another product. This is called
+idempotency.
+
+Q5. Mark the cable out of stock using PATCH
+------------------------------------------
+PATCH /products/2
+Request: {"stock":0}
+Expected status: 200 OK
+Expected response: {"id":2,"name":"USB-C Cable","price":299,"stock":0}
+
+GET /products/2
+Expected status: 200 OK
+Expected response: {"id":2,"name":"USB-C Cable","price":299,"stock":0}
+
+PATCH updates only the supplied field. The name and price do not change.
+Zero stock is valid because stock must be greater than or equal to zero.
+
+Q6. Test five invalid requests
+------------------------------
+1. PUT /products/1
+   Body: {"stock":5}
+   Expected status: 422 Unprocessable Entity
+   Reason: name and price are missing. PUT requires all three fields.
+
+2. PATCH /products/2
+   Body: {"stock":-1}
+   Expected status: 422
+   Reason: stock cannot be negative.
+
+3. PATCH /products/2
+   Body: {"stock":null}
+   Expected status: 422
+   Reason: explicit null values are not allowed.
+
+4. PATCH /products/2
+   Body: {}
+   Expected status: 422
+   Reason: at least one supported field is required.
+
+5. PATCH /products/2
+   Body: {"stok":5}
+   Expected status: 422
+   Reason: stok is an unknown field. The correct field is stock.
+
+Example validation error for negative stock (Pydantic v2):
+{"detail":[{"type":"greater_than_equal","loc":["body","stock"],"msg":"Input should be greater than or equal to 0","input":-1,"ctx":{"ge":0}}]}
+
+GET /products/1 -> 200 OK
+{"id":1,"name":"Wireless Mouse Pro","price":699,"stock":12}
+GET /products/2 -> 200 OK
+{"id":2,"name":"USB-C Cable","price":299,"stock":0}
+
+Invalid requests should not change the saved product values.
+
+Q7. Remove the discontinued Laptop Stand
+---------------------------------------
+DELETE /products/3
+Expected status: 204 No Content (if configured for 204).
+Expected response body: empty.
+If the classroom route returns 200 with a JSON confirmation instead,
+record that actual status and body from Swagger.
+
+Repeat DELETE /products/3
+Expected status: 404 Not Found
+Example response: {"detail":"Product not found"}
+
+GET /products/3
+Expected status: 404 Not Found
+Example response: {"detail":"Product not found"}
+
+SQL:
+SELECT id, name, price, stock FROM products WHERE id = 3;
+Expected result: Empty set (0 rows).
+Only the Laptop Stand created in Q2 should be deleted.
+
+Q8. Restart FastAPI and verify the final state
+---------------------------------------------
+Stop Uvicorn using Ctrl+C and restart from the project root:
+python -m uvicorn day5.mysql_demo:app --reload --port 8003
+
+GET /products/1 -> 200 OK
+{"id":1,"name":"Wireless Mouse Pro","price":699,"stock":12}
+GET /products/2 -> 200 OK
+{"id":2,"name":"USB-C Cable","price":299,"stock":0}
+GET /products/3 -> 404 Not Found
+{"detail":"Product not found"}
+
+SQL:
+SELECT id, name, price, stock FROM products
+WHERE id IN (1, 2, 3) ORDER BY id;
+
+Expected SQL result:
+id | name               | price  | stock
+1  | Wireless Mouse Pro | 699.00 | 12
+2  | USB-C Cable        | 299.00 | 0
+
+The two remaining products are saved in MySQL, so restarting FastAPI
+does not remove them. The deleted stand does not come back.
+
+Q9. Explain missing-product handling
+------------------------------------
+PATCH /products/3
+Request: {"stock":5}
+Expected status: 404 Not Found
+Example response: {"detail":"Product not found"}
+
+PATCH /products/2 with {"stock":-1} returns 422.
+404 means the submitted ID does not identify an existing product.
+422 means the submitted data fails validation.
+A frontend developer should check the ID for 404 and correct the input
+for 422.
+
+commit() saves a successful database update permanently.
+rollback() cancels uncommitted changes if a database operation fails.
+Invalid input is normally rejected before the update code runs, so no
+commit or rollback is needed for that validation failure. A missing
+product must not be committed as an update; whether rollback is called
+on that branch depends on the implementation.
+
+REQUEST LOG (EXPECTED RESULTS; REPLACE EXAMPLE IDs)
+--------------------------------------------------
+Method | URL | Request body | Status | Short observation
+GET | /products | - | 200 | Database read successful
+POST | /products | {"name":"Wireless Mouse","price":749,"stock":8} | 201 | Mouse created
+POST | /products | {"name":"USB-C Cable","price":299,"stock":15} | 201 | Cable created
+POST | /products | {"name":"Laptop Stand","price":899,"stock":4} | 201 | Stand created
+GET | /products/2 | - | 200 | Cable matches SQL row
+PUT | /products/1 | {"name":"Wireless Mouse Pro","price":699,"stock":12} | 200 | Mouse replaced
+PUT | /products/1 | {"name":"Wireless Mouse Pro","price":699,"stock":12} | 200 | Same result and ID
+PATCH | /products/2 | {"stock":0} | 200 | Cable stock updated
+GET | /products/2 | - | 200 | Name and price unchanged
+PUT | /products/1 | {"stock":5} | 422 | Missing fields
+PATCH | /products/2 | {"stock":-1} | 422 | Negative stock
+PATCH | /products/2 | {"stock":null} | 422 | Null not allowed
+PATCH | /products/2 | {} | 422 | Empty update
+PATCH | /products/2 | {"stok":5} | 422 | Unknown field
+GET | /products/1 | - | 200 | Mouse unchanged
+GET | /products/2 | - | 200 | Cable unchanged
+DELETE | /products/3 | - | 204 or 200 | Stand deleted; verify actual status
+DELETE | /products/3 | - | 404 | Already deleted
+GET | /products/3 | - | 404 | Stand not found
+GET | /products/1 | - | 200 | Mouse persists after restart
+GET | /products/2 | - | 200 | Cable persists after restart
+GET | /products/3 | - | 404 | Stand still absent after restart
+PATCH | /products/3 | {"stock":5} | 404 | Product missing
+
+SUBMISSION CHECKLIST
+--------------------
+SQL queries and expected results for Q3, Q7 and Q8 are included above.
+Request log is included above with example IDs and expected statuses.
+Before submitting, replace the example IDs and expected results with
+actual results from Swagger and MySQL.
+Attach two actual Swagger screenshots:
+1. Successful GET /products/{mouse_id} after restarting Uvicorn.
+2. PATCH /products/{cable_id} with {"stock":-1}, showing the 422 error.
+Screenshots are not included because the local server was not accessed.
+
+CONCLUSION
+----------
+From this assignment, I learned how GET, POST, PUT, PATCH and DELETE
+work with MySQL, how validation protects product data, and how committed
+records remain saved even after restarting the FastAPI server.
