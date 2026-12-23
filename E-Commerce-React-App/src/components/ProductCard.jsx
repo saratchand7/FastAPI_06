@@ -1,14 +1,22 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { addWishlist } from "../features/wishlistSlice";
 import { useDispatch } from "react-redux";
 
 function ProductCard({
-  product
+  product , user
 }) {
 
   const dispatch = useDispatch();
-  function handleWishlist() {
+  const navigate = useNavigate();
+  const {pathname,search} = useLocation();
 
+  function handleWishlist() {
+    if (!user) {
+      navigate("/login",{
+        state: {returnTo: pathname +search},
+      });
+      return;
+    }
     dispatch(
       addWishlist(product)
     );
