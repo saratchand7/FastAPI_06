@@ -10,6 +10,7 @@ import EditProduct from "../pages/EditProduct";
 import Register from "../pages/Register";
 import Login from "../pages/Login";
 import Logout from "../pages/Logout";
+import Cart from "../pages/cart";
 function AppRoutes({ user, setUser }) { 
  return (
    <Routes>
@@ -52,6 +53,7 @@ function AppRoutes({ user, setUser }) {
   path="/wishlist"
   element={<Wishlist />}
 />
+<Route path="/cart" element={<cart/>}></Route>
 
    </Routes>
  );
